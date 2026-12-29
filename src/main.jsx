@@ -19,6 +19,7 @@ function App() {
   const [rows, sr] = useState([]);
   const [parties, setParties] = useState([]);
   const [tab, st] = useState("home");
+  const [billItems, setBillItems] = useState([{ item: "", qty: 1, unit: "Nos", rate: 0, gst: 0 }]);
 
   const [f, sf] = useState({
     date: new Date().toISOString().slice(0, 10),
@@ -78,50 +79,19 @@ function App() {
   }
 
   async function save() {
-    if (tab === "party" && !f.party.trim()) {
-      smsg("પાર્ટીનું નામ લખો");
-      return;
-    }
+    if (!f.party.trim()) { smsg("પાર્ટીનું નામ લખો"); return; }
+    if (f.mobile && !/^[0-9]{10}$/.test(f.mobile)) { smsg("10 અંકનો મોબાઈલ નંબર લખો"); return; }
 
-    if (f.mobile && !/^[0-9]{10}$/.test(f.mobile)) {
-      smsg("10 અંકનો મોબાઈલ નંબર લખો");
-      return;
-    }
-
-    if (tab !== "party" && !f.party.trim()) { smsg("પાર્ટીનું નામ લખો"); return; }
-
-    const amount =
-      ["party", "expense", "party_master"].includes(tab)
-        ? Number(f.amount)
-        : Number(f.qty) * Number(f.rate);
-
-    const data = {
-      ...f,
-      amount,
-      qty: Number(f.qty),
-      rate: Number(f.rate),
-      paid: Number(f.paid)
-    };
-
-    const r = await S.from("accounts_data").insert({
-      user_id: session.user.id,
-      kind: tab === "party" ? "party_master" : tab,
-      data
-    });
-
-    smsg(r.error?.message || "Entry Save થઈ ગઈ");
-
-    if (!r.error) {
-      sf({
-        ...f,
-        party: "",
-        mobile: "",
-        item: "",
-        amount: 0,
-        paid: 0
-      });
-      load();
-    }
+    const isBill = tab === "sale" || tab === "purchase";
+    const validItems = billItems.filter(i => i.item.trim());
+    if (isBill && validItems.length === 0) { smsg("ઓછામાં ઓછી એક વસ્તુ ઉમેરો"); return; }
+    if (isBill && validItems.length > 50) { smsg("એક બિલમાં મહત્તમ 50 વસ્તુઓ"); return; }
+    const items = validItems.map(i => ({ ...i, qty: Number(i.qty)||0, rate: Number(i.rate)||0, gst: Number(i.gst)||0, taxable: (Number(i.qty)||0)*(Number(i.rate)||0), total: (Number(i.qty)||0)*(Number(i.rate)||0)*(1+(Number(i.gst)||0)/100) }));
+    const amount = isBill ? items.reduce((a,i)=>a+i.total,0) : Number(f.amount||0);
+    const data = { ...f, items: isBill ? items : [], amount, qty: items.reduce((a,i)=>a+i.qty,0), rate: 0, paid: Number(f.paid||0), item: isBill ? items.map(i=>i.item).join(", ") : f.item };
+    const r = await S.from("accounts_data").insert({ user_id: session.user.id, kind: tab === "party" ? "party_master" : tab, data });
+    smsg(r.error?.message || "બિલ સફળતાપૂર્વક Save થયું");
+    if (!r.error) { sf({ ...f, party:"", mobile:"", item:"", amount:0, paid:0, note:"" }); setBillItems([{item:"",qty:1,unit:"Nos",rate:0,gst:0}]); load(); }
   }
 
   async function del(id) {
@@ -355,52 +325,18 @@ function App() {
                 />
               </label>
 
-              {!["party", "expense", "party_master"].includes(tab) && (
-                <>
-                  <label>
-                    વસ્તુ
-                    <input
-                      value={f.item}
-                      onChange={e =>
-                        sf({ ...f, item: e.target.value })
-                      }
-                    />
-                  </label>
-
-                  <label>
-                    જથ્થો
-                    <input
-                      type="number"
-                      value={f.qty}
-                      onChange={e =>
-                        sf({ ...f, qty: e.target.value })
-                      }
-                    />
-                  </label>
-
-                  <label>
-                    દર
-                    <input
-                      type="number"
-                      value={f.rate}
-                      onChange={e =>
-                        sf({ ...f, rate: e.target.value })
-                      }
-                    />
-                  </label>
-                </>
+              {(tab === "sale" || tab === "purchase") && (
+                <div className="bill-items">
+                  <div className="bill-head"><h3>વસ્તુઓ / Items ({billItems.length}/50)</h3><button type="button" onClick={() => billItems.length < 50 && setBillItems([...billItems,{item:"",qty:1,unit:"Nos",rate:0,gst:0}])} disabled={billItems.length>=50}>+ Add Item</button></div>
+                  <div className="table"><table><thead><tr><th>No.</th><th>Item Name</th><th>Qty</th><th>Unit</th><th>Rate ₹</th><th>GST %</th><th>Amount ₹</th><th></th></tr></thead><tbody>
+                    {billItems.map((it,idx)=><tr key={idx}><td>{idx+1}</td><td><input className="cell-input item-name" value={it.item} placeholder="Tile / Marble / Item" onChange={e=>setBillItems(billItems.map((x,j)=>j===idx?{...x,item:e.target.value}:x))}/></td><td><input className="cell-input" type="number" min="0" value={it.qty} onChange={e=>setBillItems(billItems.map((x,j)=>j===idx?{...x,qty:e.target.value}:x))}/></td><td><select className="cell-input" value={it.unit} onChange={e=>setBillItems(billItems.map((x,j)=>j===idx?{...x,unit:e.target.value}:x))}><option>Nos</option><option>Sq.Ft</option><option>Box</option><option>Meter</option><option>Kg</option><option>Ton</option></select></td><td><input className="cell-input" type="number" min="0" value={it.rate} onChange={e=>setBillItems(billItems.map((x,j)=>j===idx?{...x,rate:e.target.value}:x))}/></td><td><select className="cell-input" value={it.gst} onChange={e=>setBillItems(billItems.map((x,j)=>j===idx?{...x,gst:e.target.value}:x))}><option value="0">0%</option><option value="5">5%</option><option value="12">12%</option><option value="18">18%</option><option value="28">28%</option></select></td><td>{M(Number(it.qty||0)*Number(it.rate||0)*(1+Number(it.gst||0)/100))}</td><td><button type="button" className="del" onClick={()=>setBillItems(billItems.length>1?billItems.filter((_,j)=>j!==idx):[{item:"",qty:1,unit:"Nos",rate:0,gst:0}])}>×</button></td></tr>)}
+                  </tbody></table></div>
+                  <div className="bill-total"><span>કુલ બિલ રકમ / Grand Total</span><strong>{M(billItems.reduce((a,i)=>a+Number(i.qty||0)*Number(i.rate||0)*(1+Number(i.gst||0)/100),0))}</strong></div>
+                </div>
               )}
+              {! ["sale", "purchase", "party", "expense"].includes(tab) && <label>વસ્તુ<input value={f.item} onChange={e=>sf({...f,item:e.target.value})}/></label>}
 
-              <label>
-                રકમ
-                <input
-                  type="number"
-                  value={f.amount}
-                  onChange={e =>
-                    sf({ ...f, amount: e.target.value })
-                  }
-                />
-              </label>
+              {!(tab === "sale" || tab === "purchase") && <label>રકમ<input type="number" value={f.amount} onChange={e => sf({ ...f, amount: e.target.value })}/></label>}
 
               <label>
                 જમા / Paid
