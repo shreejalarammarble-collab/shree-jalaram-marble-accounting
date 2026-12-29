@@ -137,6 +137,44 @@ function App() {
     );
   }
 
+  function printInvoice(x, format) {
+    const d = x.data || {};
+    const items = Array.isArray(d.items) ? d.items : [];
+    const amount = Number(d.amount || 0);
+    const paid = Number(d.paid || 0);
+    const balance = amount - paid;
+    const date = d.date || new Date().toLocaleDateString("en-IN");
+    const itemRows = items.length
+      ? items.map((it, i) => `<tr><td>${i + 1}</td><td>${it.name || it.item || it.productName || "-"}</td><td>${it.qty || it.quantity || 1}</td><td>${Number(it.rate || it.price || 0).toFixed(2)}</td><td>${Number(it.total || it.amount || 0).toFixed(2)}</td></tr>`).join("")
+      : `<tr><td>1</td><td>${d.item || d.note || "Bill amount"}</td><td>${d.qty || 1}</td><td>${amount.toFixed(2)}</td><td>${amount.toFixed(2)}</td></tr>`;
+    const thermal = format === "58mm";
+    const w = window.open("", "_blank");
+    if (!w) { alert("Print window blocked. Browser popup allow કરો."); return; }
+    w.document.write(`<!doctype html><html><head><title>SHREE JALARAM MARBLE Bill</title>
+      <style>
+      @page { size: ${thermal ? "58mm auto" : "A5 portrait"}; margin: ${thermal ? "3mm" : "8mm"}; }
+      *{box-sizing:border-box} body{font-family:Arial,sans-serif;color:#111;margin:0;width:${thermal ? "52mm" : "100%"};font-size:${thermal ? "9px" : "11px"}}
+      h2{text-align:center;font-size:${thermal ? "14px" : "18px"};margin:4px 0} .center{text-align:center} .line{border-top:1px dashed #333;margin:7px 0}
+      .meta{display:flex;justify-content:space-between;gap:4px;margin:3px 0;flex-wrap:wrap}
+      table{width:100%;border-collapse:collapse;margin:8px 0;font-size:inherit} th,td{padding:4px 2px;text-align:left;border-bottom:1px dotted #999;vertical-align:top} th:last-child,td:last-child{text-align:right}
+      .totals{margin-top:8px}.totals div{display:flex;justify-content:space-between;padding:3px 0}.grand{font-weight:bold;border-top:1px solid #222;padding-top:5px!important}
+      .terms{margin-top:8px;font-size:inherit} .hide-print{margin:10px 0;padding:6px 12px}
+      @media print{.hide-print{display:none}}
+      </style></head><body>
+      <h2>SHREE JALARAM MARBLE</h2><div class="center">SARSA, ANAND, GUJARAT</div><div class="center">Ph.No.: 9265024311</div>
+      <div class="line"></div><div class="center"><b>${thermal ? "SALE BILL" : "TAX INVOICE"}</b></div>
+      <div class="meta"><span>Party: ${d.party || "-"}</span><span>Date: ${date}</span></div>
+      <div class="meta"><span>Mobile: ${d.mobile || "-"}</span><span>Bill No.: ${x.id || "-"}</span></div>
+      <div class="line"></div><table><thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Rate</th><th>Amt</th></tr></thead><tbody>${itemRows}</tbody></table>
+      <div class="line"></div><div class="totals"><div><span>Sub Total</span><span>₹ ${amount.toFixed(2)}</span></div>
+      <div><span>Discount</span><span>₹ 0.00</span></div><div><span>GST</span><span>Included / as entered</span></div>
+      <div class="grand"><span>Total</span><span>₹ ${amount.toFixed(2)}</span></div><div><span>Received</span><span>₹ ${paid.toFixed(2)}</span></div>
+      <div><span>Balance</span><span>₹ ${balance.toFixed(2)}</span></div></div>
+      <div class="line"></div><div class="terms">Thank you for shopping with us!<br/>SHREE JALARAM MARBLE</div>
+      <button class="hide-print" onclick="window.print()">Print / Save PDF</button></body></html>`);
+    w.document.close();
+  }
+
   function actions(x) {
     return (
       <>
@@ -144,29 +182,11 @@ function App() {
           WhatsApp
         </button>
 
-        <button
-          onClick={() => {
-            const d = x.data;
-            const text =
-              `SHREE JALARAM MARBLE\n` +
-              `પાર્ટી: ${d.party}\n` +
-              `મોબાઈલ: ${d.mobile}\n` +
-              `કુલ: ${M(d.amount)}\n` +
-              `જમા: ${M(d.paid)}\n` +
-              `બાકી: ${M(d.amount - d.paid)}`;
-
-            const w = window.open("", "print");
-
-            w.document.write(
-              `<h2>SHREE JALARAM MARBLE</h2>
-              <pre>${text}</pre>
-              <button onclick="print()">Print / Save PDF</button>`
-            );
-
-            w.document.close();
-          }}
-        >
-          Print/PDF
+        <button onClick={() => printInvoice(x, "A5")}>
+          Print A5 GST
+        </button>
+        <button onClick={() => printInvoice(x, "58mm")}>
+          Thermal 58mm
         </button>
 
         <button onClick={() => del(x.id)}>
